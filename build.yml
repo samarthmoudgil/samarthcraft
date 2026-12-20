@@ -1,0 +1,41 @@
+name: Build SamarthCraft
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg jq
+      - name: Get the zip from the v1 release and unzip it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1 --repo "$GITHUB_REPOSITORY" --pattern "samarthcraft-github-build.zip"
+          unzip -q samarthcraft-github-build.zip
+      - name: Download Minecraft 1.8 assets index
+        working-directory: eaglercraft-1.8-main
+        run: |
+          IDX=$(curl -sL https://launchermeta.mojang.com/mc/game/96f1789c25884755f4d3143d2e1364c9dded7d6b/1.8.8.json | jq -r .assetIndex.url)
+          echo "Assets index: $IDX"
+          curl -sL "$IDX" -o mcp918/1.8.json
+          test -s mcp918/1.8.json
+      - name: Compile client
+        working-directory: eaglercraft-1.8-main
+        run: java -cp "buildtools/BuildTools.jar:buildtools/Java11Check.jar:buildtools/deps/*" net.lax1dude.eaglercraft.v1_8.buildtools.gui.headless.CompileLatestClientHeadless -y build-config.json
+      - name: List output
+        working-directory: eaglercraft-1.8-main
+        run: find out -maxdepth 3 -type f -not -path "out/maven/*" -not -path "out/build/*" | head -50
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SamarthCraft-build
+          path: |
+            eaglercraft-1.8-main/out
+            !eaglercraft-1.8-main/out/maven
+            !eaglercraft-1.8-main/out/build
